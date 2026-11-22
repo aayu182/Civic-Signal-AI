@@ -1,0 +1,291 @@
+"""
+database.py
+-----------
+All database logic for CivicSignal AI.
+
+Uses stdlib sqlite3 only — no ML or Streamlit imports.
+Creates civic_signal.db in the project root directory.
+
+Tables
+------
+  complaints   : individual citizen complaint records
+  issue_groups : grouped common issues (linked to multiple complaints)
+
+All public functions accept an optional db_path parameter so tests can
+pass an in-memory or temp path without modifying the global default.
+"""
+
+import os
+import sqlite3
+import uuid
+from datetime import datetime
+
+import pandas as pd
+
+# ── Default database location ─────────────────────────────────────────────────
+_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(_BASE_DIR, 'civic_signal.db')
+
+
+# ── Schema ────────────────────────────────────────────────────────────────────
+
+_DDL_COMPLAINTS = """
+CREATE TABLE IF NOT EXISTS complaints (
+    complaint_id    TEXT PRIMARY KEY,
+    citizen_name    TEXT NOT NULL,
+    title           TEXT NOT NULL,
+    description     TEXT NOT NULL,
+    location        TEXT NOT NULL,
+    department      TEXT,
+    urgency         TEXT DEFAULT 'Low',
+    status          TEXT DEFAULT 'Pending',
+    group_id        TEXT,
+    similarity_score REAL DEFAULT 0.0,
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+"""
+
+_DDL_ISSUE_GROUPS = """
+CREATE TABLE IF NOT EXISTS issue_groups (
+    group_id        TEXT PRIMARY KEY,
+    issue_title     TEXT NOT NULL,
+    location        TEXT NOT NULL,
+    department      TEXT,
+    total_reports   INTEGER DEFAULT 1,
+    urgency         TEXT DEFAULT 'Low',
+    status          TEXT DEFAULT 'Pending',
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+"""
+
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+def _connect(db_path: str = None) -> sqlite3.Connection:
+    path = db_path or DB_PATH
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+# ── Public API ────────────────────────────────────────────────────────────────
+
+def init_db(db_path: str = None) -> None:
+    """Create tables if they do not already exist."""
+    with _connect(db_path) as conn:
+        conn.execute(_DDL_COMPLAINTS)
+        conn.execute(_DDL_ISSUE_GROUPS)
+        conn.commit()
+
+
+def add_complaint(
+    complaint_id: str,
+    citizen_name: str,
+    title: str,
+    description: str,
+    location: str,
+    department: str,
+    urgency: str,
+    status: str,
+    group_id: str,
+    similarity_score: float,
+    db_path: str = None
+) -> None:
+    """Insert a new complaint record."""
+    sql = """
+        INSERT INTO complaints
+            (complaint_id, citizen_name, title, description, location,
+             department, urgency, status, group_id, similarity_score, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """
+    created_at = datetime.now().isoformat(sep=' ', timespec='seconds')
+    with _connect(db_path) as conn:
+        conn.execute(sql, (
+            complaint_id, citizen_name, title, description, location,
+            department, urgency, status, group_id,
+            float(similarity_score), created_at
+        ))
+        conn.commit()
+
+
+def get_all_complaints(db_path: str = None) -> pd.DataFrame:
+    """Return all complaints as a DataFrame."""
+    with _connect(db_path) as conn:
+        df = pd.read_sql_query(
+            "SELECT * FROM complaints ORDER BY created_at DESC",
+            conn
+        )
+    return df
+
+
+def get_complaint_by_id(complaint_id: str, db_path: str = None) -> dict | None:
+    """Return a single complaint as a dict, or None if not found."""
+    with _connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT * FROM complaints WHERE complaint_id = ?",
+            (complaint_id,)
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def update_complaint_status(complaint_id: str, new_status: str, db_path: str = None) -> None:
+    """Update the status field of a complaint."""
+    with _connect(db_path) as conn:
+        conn.execute(
+            "UPDATE complaints SET status = ? WHERE complaint_id = ?",
+            (new_status, complaint_id)
+        )
+        conn.commit()
+
+
+def get_all_groups(db_path: str = None) -> pd.DataFrame:
+    """Return all issue groups as a DataFrame."""
+    with _connect(db_path) as conn:
+        df = pd.read_sql_query(
+            "SELECT * FROM issue_groups ORDER BY total_reports DESC",
+            conn
+        )
+    return df
+
+
+def get_group_by_id(group_id: str, db_path: str = None) -> dict | None:
+    """Return a single group as a dict, or None if not found."""
+    with _connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT * FROM issue_groups WHERE group_id = ?",
+            (group_id,)
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def update_group_count(group_id: str, db_path: str = None) -> None:
+    """Increment total_reports by 1 for the given group."""
+    with _connect(db_path) as conn:
+        conn.execute(
+            "UPDATE issue_groups SET total_reports = total_reports + 1 WHERE group_id = ?",
+            (group_id,)
+        )
+        conn.commit()
+
+
+def add_group(
+    group_id: str,
+    issue_title: str,
+    location: str,
+    department: str,
+    urgency: str,
+    db_path: str = None
+) -> None:
+    """Insert a new issue group with total_reports=1 and status='Pending'."""
+    sql = """
+        INSERT INTO issue_groups
+            (group_id, issue_title, location, department,
+             total_reports, urgency, status, created_at)
+        VALUES (?, ?, ?, ?, 1, ?, 'Pending', ?)
+    """
+    created_at = datetime.now().isoformat(sep=' ', timespec='seconds')
+    with _connect(db_path) as conn:
+        conn.execute(sql, (group_id, issue_title, location, department, urgency, created_at))
+        conn.commit()
+
+
+def search_complaints(
+    query: str = '',
+    department: str = '',
+    urgency: str = '',
+    status: str = '',
+    db_path: str = None
+) -> pd.DataFrame:
+    """
+    Search and filter complaints.
+
+    Parameters
+    ----------
+    query      : str  Searches complaint_id, title, description, citizen_name (LIKE).
+    department : str  Exact match filter ('All' or empty → no filter).
+    urgency    : str  Exact match filter.
+    status     : str  Exact match filter.
+    """
+    conditions = []
+    params = []
+
+    if query and query.strip():
+        q = f'%{query.strip()}%'
+        conditions.append(
+            "(complaint_id LIKE ? OR title LIKE ? OR description LIKE ? OR citizen_name LIKE ?)"
+        )
+        params.extend([q, q, q, q])
+
+    if department and department not in ('All', ''):
+        conditions.append("department = ?")
+        params.append(department)
+
+    if urgency and urgency not in ('All', ''):
+        conditions.append("urgency = ?")
+        params.append(urgency)
+
+    if status and status not in ('All', ''):
+        conditions.append("status = ?")
+        params.append(status)
+
+    where_clause = ("WHERE " + " AND ".join(conditions)) if conditions else ""
+    sql = f"SELECT * FROM complaints {where_clause} ORDER BY created_at DESC"
+
+    with _connect(db_path) as conn:
+        df = pd.read_sql_query(sql, conn, params=params)
+    return df
+
+
+def get_stats(db_path: str = None) -> dict:
+    """
+    Return dashboard statistics as a dict.
+
+    Keys
+    ----
+    total_complaints  : int   Total complaints in the DB.
+    total_groups      : int   Total unique issue groups.
+    duplicate_complaints : int  Complaints linked to a group that has > 1 report
+                                (i.e. similarity_score > 0).
+    high_priority     : int   Complaints where urgency = 'High'.
+    pending           : int   Complaints where status = 'Pending'.
+    resolved          : int   Complaints where status = 'Resolved'.
+    """
+    with _connect(db_path) as conn:
+        total_complaints = conn.execute(
+            "SELECT COUNT(*) FROM complaints"
+        ).fetchone()[0]
+
+        total_groups = conn.execute(
+            "SELECT COUNT(*) FROM issue_groups"
+        ).fetchone()[0]
+
+        duplicate_complaints = conn.execute(
+            "SELECT COUNT(*) FROM complaints WHERE similarity_score > 0"
+        ).fetchone()[0]
+
+        high_priority = conn.execute(
+            "SELECT COUNT(*) FROM complaints WHERE urgency = 'High'"
+        ).fetchone()[0]
+
+        pending = conn.execute(
+            "SELECT COUNT(*) FROM complaints WHERE status = 'Pending'"
+        ).fetchone()[0]
+
+        resolved = conn.execute(
+            "SELECT COUNT(*) FROM complaints WHERE status = 'Resolved'"
+        ).fetchone()[0]
+
+    return {
+        'total_complaints': total_complaints,
+        'total_groups': total_groups,
+        'duplicate_complaints': duplicate_complaints,
+        'high_priority': high_priority,
+        'pending': pending,
+        'resolved': resolved,
+    }
+
+
+if __name__ == '__main__':
+    init_db()
+    print("DB OK — tables created.")
+    print("Stats:", get_stats())

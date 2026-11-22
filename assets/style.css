@@ -1,0 +1,259 @@
+/* ============================================================
+   CivicSignal AI — Global Stylesheet
+   Theme: Professional blue / white / light-grey smart city
+   ============================================================ */
+
+/* ── CSS Variables ───────────────────────────────────────── */
+:root {
+  --primary:        #1E3A5F;
+  --accent:         #2E86AB;
+  --accent-hover:   #1a6a8a;
+  --bg:             #F4F6F9;
+  --card-bg:        #FFFFFF;
+  --text:           #2C3E50;
+  --text-muted:     #6B7280;
+  --border:         #E5E7EB;
+  --border-radius:  8px;
+  --shadow:         0 2px 8px rgba(0, 0, 0, 0.08);
+  --shadow-hover:   0 4px 16px rgba(0, 0, 0, 0.14);
+
+  /* Urgency */
+  --high-bg:        #FEE2E2;
+  --high-text:      #DC2626;
+  --medium-bg:      #FEF9C3;
+  --medium-text:    #D97706;
+  --low-bg:         #DCFCE7;
+  --low-text:       #16A34A;
+
+  /* Status */
+  --pending-bg:     #F3F4F6;
+  --pending-text:   #6B7280;
+  --inprog-bg:      #DBEAFE;
+  --inprog-text:    #2563EB;
+  --resolved-bg:    #DCFCE7;
+  --resolved-text:  #16A34A;
+}
+
+/* ── Global reset ────────────────────────────────────────── */
+* {
+  box-sizing: border-box;
+}
+
+body,
+.stApp {
+  background-color: var(--bg) !important;
+  color: var(--text) !important;
+  font-family: 'Segoe UI', 'Inter', 'Helvetica Neue', Arial, sans-serif;
+}
+
+/* ── Sidebar ─────────────────────────────────────────────── */
+[data-testid="stSidebar"] {
+  background-color: var(--primary) !important;
+}
+
+[data-testid="stSidebar"] * {
+  color: #FFFFFF !important;
+}
+
+[data-testid="stSidebar"] .stRadio > label {
+  color: #CBD5E1 !important;
+  font-size: 0.9rem;
+}
+
+[data-testid="stSidebar"] .stRadio [data-baseweb="radio"] {
+  background-color: transparent;
+}
+
+[data-testid="stSidebar"] h1,
+[data-testid="stSidebar"] h2,
+[data-testid="stSidebar"] h3 {
+  color: #FFFFFF !important;
+}
+
+[data-testid="stSidebar"] .stMarkdown p {
+  color: #CBD5E1 !important;
+  font-size: 0.82rem;
+}
+
+/* ── Metric / KPI cards ──────────────────────────────────── */
+.metric-card {
+  background: var(--card-bg);
+  border-radius: var(--border-radius);
+  box-shadow: var(--shadow);
+  padding: 1.25rem 1rem;
+  text-align: center;
+  transition: box-shadow 0.2s ease;
+  border-top: 3px solid var(--accent);
+  margin-bottom: 1rem;
+}
+
+.metric-card:hover {
+  box-shadow: var(--shadow-hover);
+}
+
+.metric-value {
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--primary);
+  line-height: 1.1;
+  margin-bottom: 0.25rem;
+}
+
+.metric-label {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* ── Urgency badges ──────────────────────────────────────── */
+.badge-high,
+.badge-medium,
+.badge-low {
+  display: inline-block;
+  padding: 0.2em 0.75em;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.badge-high   { background: var(--high-bg);   color: var(--high-text);   }
+.badge-medium { background: var(--medium-bg); color: var(--medium-text); }
+.badge-low    { background: var(--low-bg);    color: var(--low-text);    }
+
+/* ── Status badges ───────────────────────────────────────── */
+.badge-pending    { background: var(--pending-bg);  color: var(--pending-text);  }
+.badge-inprogress { background: var(--inprog-bg);   color: var(--inprog-text);   }
+.badge-resolved   { background: var(--resolved-bg); color: var(--resolved-text); }
+
+.badge-pending,
+.badge-inprogress,
+.badge-resolved {
+  display: inline-block;
+  padding: 0.2em 0.75em;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+/* ── Complaint card ──────────────────────────────────────── */
+.complaint-card {
+  background: var(--card-bg);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--border-radius);
+  box-shadow: var(--shadow);
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+  transition: box-shadow 0.2s ease;
+}
+
+.complaint-card:hover {
+  box-shadow: var(--shadow-hover);
+}
+
+/* ── Section headers ─────────────────────────────────────── */
+h1 { color: var(--primary) !important; font-weight: 700; }
+h2 { color: var(--primary) !important; font-weight: 600; }
+h3 { color: var(--text)    !important; font-weight: 600; }
+
+/* ── Buttons ─────────────────────────────────────────────── */
+.stButton > button {
+  background-color: var(--accent) !important;
+  color: #FFFFFF !important;
+  border: none !important;
+  border-radius: var(--border-radius) !important;
+  padding: 0.5rem 1.25rem !important;
+  font-weight: 600 !important;
+  font-size: 0.9rem !important;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease !important;
+  cursor: pointer !important;
+}
+
+.stButton > button:hover {
+  background-color: var(--accent-hover) !important;
+  box-shadow: 0 2px 8px rgba(46, 134, 171, 0.4) !important;
+}
+
+.stButton > button:active {
+  transform: translateY(1px);
+}
+
+/* ── Form inputs ─────────────────────────────────────────── */
+.stTextInput > div > input,
+.stTextArea > div > textarea,
+.stSelectbox > div > div {
+  border-radius: var(--border-radius) !important;
+  border-color: var(--border) !important;
+}
+
+.stTextInput > div > input:focus,
+.stTextArea > div > textarea:focus {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px rgba(46, 134, 171, 0.2) !important;
+}
+
+/* ── Success / info / warning / error boxes ──────────────── */
+.stSuccess, .element-container .stSuccess {
+  border-radius: var(--border-radius) !important;
+  border-left: 4px solid #16A34A !important;
+}
+
+.stInfo, .element-container .stInfo {
+  border-radius: var(--border-radius) !important;
+  border-left: 4px solid var(--accent) !important;
+}
+
+.stWarning {
+  border-radius: var(--border-radius) !important;
+}
+
+.stError {
+  border-radius: var(--border-radius) !important;
+  border-left: 4px solid #DC2626 !important;
+}
+
+/* ── Expander ────────────────────────────────────────────── */
+details[data-testid="stExpander"] {
+  border: 1px solid var(--border) !important;
+  border-radius: var(--border-radius) !important;
+  margin-bottom: 0.5rem !important;
+  background: var(--card-bg) !important;
+}
+
+/* ── DataFrames / tables ─────────────────────────────────── */
+.stDataFrame {
+  border-radius: var(--border-radius) !important;
+  overflow: hidden !important;
+}
+
+/* ── Dividers ────────────────────────────────────────────── */
+hr {
+  border: none !important;
+  border-top: 1px solid var(--border) !important;
+  margin: 1rem 0 !important;
+}
+
+/* ── Plotly charts ───────────────────────────────────────── */
+.js-plotly-plot .plotly {
+  border-radius: var(--border-radius);
+}
+
+/* ── Responsive: single column on mobile ────────────────── */
+@media (max-width: 768px) {
+  .metric-card {
+    width: 100% !important;
+  }
+
+  [data-testid="column"] {
+    width: 100% !important;
+    flex: 0 0 100% !important;
+    max-width: 100% !important;
+  }
+}
+
+/* ── Utility helpers ─────────────────────────────────────── */
+.text-muted   { color: var(--text-muted); font-size: 0.85rem; }
+.text-primary { color: var(--primary);    font-weight: 600;   }
+.text-accent  { color: var(--accent);     font-weight: 600;   }
