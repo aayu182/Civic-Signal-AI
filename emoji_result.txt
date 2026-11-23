@@ -1,0 +1,5 @@
+pos=2000: char=U+0020 utf8=20
+pos=5155: char=U+002A utf8=2a
+pos=10057: char=U+0020 utf8=20
+pos=10116: char=U+0020 utf8=20
+Total occurrences: 4

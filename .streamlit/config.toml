@@ -1,0 +1,7 @@
+[client]
+# Disable Streamlit's auto-generated sidebar navigation for the pages/ directory.
+# CivicSignal AI uses a custom sidebar radio in app.py for all routing.
+# Without this, Streamlit runs each pages/*.py file as a standalone script,
+# which produces blank pages because the files only define show_page() without
+# calling it at module level.
+showSidebarNavigation = false

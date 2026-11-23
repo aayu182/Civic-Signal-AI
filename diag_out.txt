@@ -1,0 +1,8 @@
+PASS: database imports + init_db()
+PASS: ml.preprocessing.clean_text()
+PASS: DepartmentClassifier().predict()
+PASS: DuplicateDetector().find_duplicates() on empty df
+PASS: predict_urgency()
+PASS: import pages.submit_complaint and show_page exists
+
+All checks PASSED — issue is likely in Streamlit rendering context.
