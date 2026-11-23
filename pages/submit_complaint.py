@@ -26,7 +26,7 @@ if _BASE_DIR not in sys.path:
 
 from database import (
     add_complaint, get_all_complaints, update_group_count,
-    add_group, get_group_by_id
+    add_group, get_group_by_id, update_group_urgency
 )
 from ml.preprocessing import clean_text
 from ml.department_classifier import DepartmentClassifier, DEPARTMENTS
@@ -161,17 +161,26 @@ def show_page():
             group_report_count = 1
             is_duplicate = False
 
-            # Create new group
+        # Urgency prediction (must run before add_group so the correct urgency is stored)
+        urgency, urgency_score = predict_urgency(description, group_report_count)
+
+        if not is_duplicate:
+            # Create new group with the correctly computed urgency
             add_group(
                 group_id=group_id,
                 issue_title=title.strip(),
                 location=location,
                 department=department,
-                urgency='Low'  # will be updated after urgency calc below
+                urgency=urgency
             )
-
-        # Urgency prediction
-        urgency, urgency_score = predict_urgency(description, group_report_count)
+        else:
+            # Update the existing group's urgency if the new complaint raised it
+            group_info_for_urgency = get_group_by_id(group_id)
+            if group_info_for_urgency:
+                urgency_rank = {'High': 2, 'Medium': 1, 'Low': 0}
+                current_urgency = group_info_for_urgency.get('urgency', 'Low')
+                if urgency_rank.get(urgency, 0) > urgency_rank.get(current_urgency, 0):
+                    update_group_urgency(group_id, urgency)
 
         # Persist complaint
         add_complaint(

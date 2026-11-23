@@ -168,6 +168,16 @@ def update_group_count(group_id: str, db_path: str = None) -> None:
         conn.commit()
 
 
+def update_group_urgency(group_id: str, urgency: str, db_path: str = None) -> None:
+    """Update the urgency field of an issue group."""
+    with _connect(db_path) as conn:
+        conn.execute(
+            "UPDATE issue_groups SET urgency = ? WHERE group_id = ?",
+            (urgency, group_id)
+        )
+        conn.commit()
+
+
 def add_group(
     group_id: str,
     issue_title: str,
