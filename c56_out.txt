@@ -1,2 +1,0 @@
-CHECK5_PASS: submit_complaint OK
-CHECK6_PASS: all_complaints OK

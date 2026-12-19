@@ -1,7 +1,0 @@
-pos=1998: prefix_codepoints=['U+0027', 'U+1F4DD', 'U+0020']
-pos=5153: prefix_codepoints=['U+0020', 'U+002A', 'U+002A']
-pos=10055: prefix_codepoints=['U+0027', 'U+1F4DD', 'U+0020']
-pos=10114: prefix_codepoints=['U+0074', 'U+006F', 'U+0020']
-substring test: True (should be True)
-LINE: '📝 Submit Complaint',
-LINE: elif '📝 Submit Complaint' in page:

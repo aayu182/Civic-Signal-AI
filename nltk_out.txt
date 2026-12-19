@@ -1,4 +1,0 @@
-FOUND   tokenizers/punkt: C:\Users\HP\AppData\Roaming\nltk_data\tokenizers\punkt
-FOUND   tokenizers/punkt_tab: C:\Users\HP\AppData\Roaming\nltk_data\tokenizers\punkt_tab
-FOUND   corpora/stopwords: C:\Users\HP\AppData\Roaming\nltk_data\corpora\stopwords
-NLTK data path: ['C:\\Users\\HP/nltk_data', 'C:\\Users\\HP\\anaconda3\\nltk_data', 'C:\\Users\\HP\\anaconda3\\share\\nltk_data', 'C:\\Users\\HP\\anaconda3\\lib\\nltk_data', 'C:\\Users\\HP\\AppData\\Roaming\\nltk_data', 'C:\\nltk_data', 'D:\\nltk_data', 'E:\\nltk_data']
