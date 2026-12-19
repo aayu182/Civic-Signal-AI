@@ -1,0 +1,1 @@
+C:\Users\HP\anaconda3\python.exe: can't open file 'c:\\Users\\HP\\OneDrive\\Desktop\\CivicSignal': [Errno 2] No such file or directory

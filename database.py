@@ -20,6 +20,7 @@ import sqlite3
 import uuid
 from datetime import datetime
 
+import numpy as np
 import pandas as pd
 
 # ── Default database location ─────────────────────────────────────────────────
@@ -68,13 +69,23 @@ def _connect(db_path: str = None) -> sqlite3.Connection:
     return conn
 
 
+def _safe_add_column(conn, table: str, column: str, col_type: str) -> None:
+    """Add a column to an existing table only if it does not already exist."""
+    cursor = conn.execute(f"PRAGMA table_info({table})")
+    existing = [row[1] for row in cursor.fetchall()]
+    if column not in existing:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}")
+
+
 # ── Public API ────────────────────────────────────────────────────────────────
 
 def init_db(db_path: str = None) -> None:
-    """Create tables if they do not already exist."""
+    """Create tables if they do not already exist and add new columns safely."""
     with _connect(db_path) as conn:
         conn.execute(_DDL_COMPLAINTS)
         conn.execute(_DDL_ISSUE_GROUPS)
+        _safe_add_column(conn, 'complaints', 'embedding', 'BLOB')
+        _safe_add_column(conn, 'complaints', 'duplicate_status', "TEXT DEFAULT 'not_duplicate'")
         conn.commit()
 
 
@@ -293,6 +304,72 @@ def get_stats(db_path: str = None) -> dict:
         'pending': pending,
         'resolved': resolved,
     }
+
+
+def save_embedding(complaint_id: str, embedding_array: np.ndarray, db_path: str = None) -> None:
+    """Serialise a float32 numpy array to bytes and store it in the complaints table."""
+    blob = embedding_array.astype('float32').tobytes()
+    with _connect(db_path) as conn:
+        conn.execute(
+            "UPDATE complaints SET embedding = ? WHERE complaint_id = ?",
+            (blob, complaint_id)
+        )
+        conn.commit()
+
+
+def get_embedding(complaint_id: str, db_path: str = None) -> np.ndarray | None:
+    """Retrieve and deserialise the embedding for a complaint. Returns None if not stored."""
+    with _connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT embedding FROM complaints WHERE complaint_id = ?",
+            (complaint_id,)
+        ).fetchone()
+    if row is None or row[0] is None:
+        return None
+    return np.frombuffer(row[0], dtype='float32')
+
+
+def get_all_embeddings(db_path: str = None) -> dict:
+    """Return {complaint_id: np.ndarray} for all complaints that have a stored embedding."""
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT complaint_id, embedding FROM complaints WHERE embedding IS NOT NULL"
+        ).fetchall()
+    result = {}
+    for row in rows:
+        result[row[0]] = np.frombuffer(row[1], dtype='float32')
+    return result
+
+
+def update_duplicate_status(complaint_id: str, status: str, db_path: str = None) -> None:
+    """Update the duplicate_status field of a complaint."""
+    with _connect(db_path) as conn:
+        conn.execute(
+            "UPDATE complaints SET duplicate_status = ? WHERE complaint_id = ?",
+            (status, complaint_id)
+        )
+        conn.commit()
+
+
+def get_pending_review_complaints(db_path: str = None) -> pd.DataFrame:
+    """Return all complaints flagged for admin review (duplicate_status = 'pending_review')."""
+    with _connect(db_path) as conn:
+        df = pd.read_sql_query(
+            "SELECT * FROM complaints WHERE duplicate_status = 'pending_review' ORDER BY created_at DESC",
+            conn
+        )
+    return df
+
+
+def get_complaints_with_embedding(db_path: str = None) -> pd.DataFrame:
+    """Return complaint_id, description, location, department, group_id for complaints that have an embedding."""
+    with _connect(db_path) as conn:
+        df = pd.read_sql_query(
+            "SELECT complaint_id, description, location, department, group_id "
+            "FROM complaints WHERE embedding IS NOT NULL",
+            conn
+        )
+    return df
 
 
 if __name__ == '__main__':

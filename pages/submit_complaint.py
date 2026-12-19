@@ -26,11 +26,12 @@ if _BASE_DIR not in sys.path:
 
 from database import (
     add_complaint, get_all_complaints, update_group_count,
-    add_group, get_group_by_id, update_group_urgency
+    add_group, get_group_by_id, update_group_urgency,
+    save_embedding, get_all_embeddings, update_duplicate_status,
 )
 from ml.preprocessing import clean_text
 from ml.department_classifier import DepartmentClassifier, DEPARTMENTS
-from ml.duplicate_detection import DuplicateDetector
+from ml.duplicate_detection import DuplicateDetector, explain_duplicate
 from ml.urgency_prediction import predict_urgency
 
 LOCATIONS = [
@@ -57,6 +58,14 @@ def show_page():
         "Use this form to report a civic issue. Our AI will automatically "
         "detect duplicates, suggest the responsible department, and prioritise urgency."
     )
+
+    # ── Load existing embeddings into detector cache once per session ──────────
+    if 'embeddings_loaded' not in st.session_state:
+        detector_init = DuplicateDetector()
+        db_embeddings = get_all_embeddings()
+        detector_init.load_embeddings_from_db(db_embeddings)
+        st.session_state['_detector'] = detector_init
+        st.session_state['embeddings_loaded'] = True
 
     # ── Submission form ────────────────────────────────────────────────────────
     with st.form("complaint_form", clear_on_submit=True):
@@ -137,16 +146,17 @@ def show_page():
             confidence = classifier.get_confidence(description)
 
         # Duplicate detection
-        detector = DuplicateDetector()
+        detector = st.session_state.get('_detector', DuplicateDetector())
         existing_df = get_all_complaints()
-        matches = detector.find_duplicates(description, location, existing_df)
+        matches = detector.find_duplicates(description, location, existing_df, new_department=department)
 
         # Group assignment
         if matches:
             # Use the group from the highest-score match
             best_match = matches[0]
             group_id = best_match['group_id']
-            similarity_score = best_match['similarity_score']
+            similarity_score = best_match['penalised_similarity']
+            dup_status = best_match['duplicate_status']
 
             # Increment group report count
             update_group_count(group_id)
@@ -160,6 +170,8 @@ def show_page():
             similarity_score = 0.0
             group_report_count = 1
             is_duplicate = False
+            dup_status = 'not_duplicate'
+            best_match = None
 
         # Urgency prediction (must run before add_group so the correct urgency is stored)
         urgency, urgency_score = predict_urgency(description, group_report_count)
@@ -196,10 +208,14 @@ def show_page():
             similarity_score=similarity_score,
         )
 
-        # Update the duplicate-detection vectorizer with all complaint texts
-        all_complaints_df = get_all_complaints()
-        if not all_complaints_df.empty:
-            detector.update_vectorizer(all_complaints_df['description'].tolist())
+        # Save embedding to DB and warm the in-session cache
+        embedding = detector.encode(cleaned_desc)
+        if embedding is not None:
+            save_embedding(complaint_id, embedding)
+            detector.add_to_cache(complaint_id, embedding)
+
+        # Store duplicate status
+        update_duplicate_status(complaint_id, dup_status)
 
     # ── Success display ────────────────────────────────────────────────────────
     st.success("✅ Complaint submitted successfully!")
@@ -228,13 +244,21 @@ def show_page():
             st.markdown(f"**Classifier Confidence:** {top_conf:.0%} → {top_dept}")
 
     # Duplicate notice
-    if is_duplicate:
-        st.info(
-            f"🔗 **Duplicate Detected!** {group_report_count} citizens have already reported "
-            f"a similar issue in **{location}**. Your complaint has been linked to an "
-            f"existing issue group ({group_id}) with a similarity score of "
-            f"**{similarity_score:.0%}**. This helps the municipality prioritise faster."
-        )
+    if is_duplicate and best_match is not None:
+        if best_match['duplicate_status'] == 'auto_duplicate':
+            st.info(
+                f"🔗 **Similar complaint already reported** by {group_report_count} citizens. "
+                f"Your complaint has been auto-grouped with an existing issue ({group_id}). "
+                f"Similarity: **{similarity_score:.0%}**."
+            )
+        else:
+            st.warning(
+                f"⚠️ **Possibly similar** to an existing complaint. "
+                f"Flagged for admin review. Group: {group_id}. "
+                f"Similarity: **{similarity_score:.0%}**."
+            )
+        st.markdown("**🔍 Similarity Explanation:**")
+        st.caption(explain_duplicate(best_match))
     else:
         st.info(
             f"🆕 This appears to be a **new issue**. A new issue group ({group_id}) "

@@ -1,0 +1,1 @@
+CHECK2_PASS: Embedding round-trip OK, keys: ['TEST-001']

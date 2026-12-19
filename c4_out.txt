@@ -1,0 +1,44 @@
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights:  24%|##3       | 47/199 [00:00<00:00, 465.56it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 1233.42it/s]
+================================================================================
+CivicSignal AI - Multilingual Duplicate Detection Test
+================================================================================
+
+Test 8 - Empty text encoding:
+  detector.encode('')  -> None  PASS
+
+Test 9 - Very short text encoding:
+  detector.encode('Road.')  -> shape=(384,), dtype=float32  PASS
+
+--------------------------------------  ----------  ----------  --------  --------------------------  --------
+Test                                    Raw Sim     Adj Sim     Loc OK    Status                      PASS    
+--------------------------------------  ----------  ----------  --------  --------------------------  --------
+1. English paraphrase                   0.8484      0.8484      Yes       pending_review              PASS    
+2. English synonyms                     0.9268      0.9268      Yes       not_duplicate (below thres  PASS    
+3. Unrelated complaints                 0.2413      0.2413      Yes       not_duplicate (below thres  PASS    
+4. Location penalty (same text, diff l  1.0000      0.6000      No        not_duplicate (below thres  PASS    
+5. Hindi-English cross-lingual          0.4441      0.4441      Yes       not_duplicate (below thres  PASS    
+6. Hinglish-English cross-lingual       0.1657      0.1657      Yes       not_duplicate (below thres  PASS    
+7. Spelling mistake tolerance           0.6082      0.6082      Yes       not_duplicate (below thres  PASS    
+--------------------------------------  ----------  ----------  --------  --------------------------  --------
+
+Results: 7/7 tests passed (edge cases 8 and 9 shown above).
+
+================================================================================
+Threshold Evaluation
+================================================================================
+
+----------  ----------  ----------  --------  ----  ----  ----  ----
+Threshold   Precision   Recall      F1        TP    FP    TN    FN  
+----------  ----------  ----------  --------  ----  ----  ----  ----
+0.60        0.8000      1.0000      0.8889    4     1     1     0   
+0.65        1.0000      0.7500      0.8571    3     0     2     1   
+0.70        1.0000      0.7500      0.8571    3     0     2     1   
+0.75        1.0000      0.7500      0.8571    3     0     2     1   
+0.80        1.0000      0.7500      0.8571    3     0     2     1   
+0.85        1.0000      0.5000      0.6667    2     0     2     2   
+----------  ----------  ----------  --------  ----  ----  ----  ----
+
+Note: Evaluation uses a small labelled set built from the test cases above.
+Real-world evaluation requires a larger labelled corpus.
+
+All tests complete.

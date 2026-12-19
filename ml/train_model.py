@@ -6,7 +6,9 @@ Training script for CivicSignal AI ML models.
 Trains the department classifier (TF-IDF + Multinomial Naive Bayes) on the
 sample complaints CSV, evaluates it, and saves the artefacts to models/.
 
-Also initialises the duplicate-detection TF-IDF vectorizer from the same data.
+NOTE: The duplicate-detection TF-IDF vectorizer (tfidf_vectorizer.pkl) has been
+removed. Duplicate detection now uses Sentence Transformers (all-MiniLM-L6-v2)
+which loads from the HuggingFace on-disk cache automatically — no pkl needed.
 
 Usage
 -----
@@ -28,7 +30,6 @@ from sklearn.metrics import accuracy_score, classification_report
 
 from ml.preprocessing import clean_text
 from ml.department_classifier import DepartmentClassifier
-from ml.duplicate_detection import DuplicateDetector
 
 _DATA_PATH = os.path.join(_BASE_DIR, 'data', 'sample_complaints.csv')
 _MODEL_PATH = os.path.join(_BASE_DIR, 'models', 'department_model.pkl')
@@ -36,8 +37,7 @@ _MODEL_PATH = os.path.join(_BASE_DIR, 'models', 'department_model.pkl')
 
 def train_models() -> None:
     """
-    Load sample data, train the department classifier, evaluate it,
-    and save both department and duplicate-detection vectorizer artefacts.
+    Load sample data, train the department classifier, evaluate it, and save it.
     """
     print("[train_model] Loading sample data …")
     if not os.path.exists(_DATA_PATH):
@@ -78,11 +78,6 @@ def train_models() -> None:
     print(f"\n[train_model] Test Accuracy: {acc:.2%}")
     print("\n[train_model] Classification Report:")
     print(classification_report(y_test, y_pred, zero_division=0))
-
-    # Train / update the duplicate-detection TF-IDF vectorizer on all texts
-    print("[train_model] Updating duplicate-detection TF-IDF vectorizer …")
-    detector = DuplicateDetector()
-    detector.update_vectorizer(df['description'].tolist())
 
     print("[train_model] Models saved to models/")
     print("[train_model] Training complete.")

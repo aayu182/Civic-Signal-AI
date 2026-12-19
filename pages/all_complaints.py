@@ -21,7 +21,10 @@ _BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _BASE_DIR not in sys.path:
     sys.path.insert(0, _BASE_DIR)
 
-from database import search_complaints, update_complaint_status
+from database import (
+    search_complaints, update_complaint_status,
+    get_pending_review_complaints, update_duplicate_status, update_group_count,
+)
 from ml.department_classifier import DEPARTMENTS
 
 URGENCY_OPTIONS = ['All', 'High', 'Medium', 'Low']
@@ -128,3 +131,44 @@ def show_page():
                     update_complaint_status(cid, new_status)
                     st.success(f"Status updated to **{new_status}**.")
                     st.rerun()
+
+    # ── Pending Duplicate Review ───────────────────────────────────────────────
+    st.markdown("---")
+    st.markdown("### 🔍 Pending Duplicate Review")
+    st.markdown(
+        "These complaints were flagged as possible duplicates and require admin confirmation."
+    )
+
+    pending_df = get_pending_review_complaints()
+
+    if pending_df.empty:
+        st.success("✅ No complaints pending review.")
+    else:
+        for _, prow in pending_df.iterrows():
+            pcid = prow.get('complaint_id', 'N/A')
+            ptitle = prow.get('title', 'Untitled')
+            with st.expander(f"🔎 {pcid} — {ptitle}", expanded=False):
+                st.markdown(f"**Complaint ID:** `{pcid}`")
+                st.markdown(f"**Title:** {ptitle}")
+                st.markdown(f"**Description:** {prow.get('description', 'N/A')}")
+                st.markdown(f"**Location:** {prow.get('location', 'N/A')}")
+                st.markdown(f"**Department:** {prow.get('department', 'N/A')}")
+                sim = prow.get('similarity_score', 0.0)
+                if sim and float(sim) > 0:
+                    st.markdown(f"**Similarity Score:** {float(sim):.0%}")
+                st.markdown(f"**Group ID:** `{prow.get('group_id', 'N/A')}`")
+
+                btn_col1, btn_col2 = st.columns(2)
+                with btn_col1:
+                    if st.button("✅ Confirm Duplicate", key=f"confirm_dup_{pcid}"):
+                        update_duplicate_status(pcid, 'auto_duplicate')
+                        grp = prow.get('group_id')
+                        if grp:
+                            update_group_count(grp)
+                        st.success(f"Complaint `{pcid}` confirmed as duplicate.")
+                        st.rerun()
+                with btn_col2:
+                    if st.button("❌ Not a Duplicate", key=f"not_dup_{pcid}"):
+                        update_duplicate_status(pcid, 'not_duplicate')
+                        st.info(f"Complaint `{pcid}` marked as not a duplicate.")
+                        st.rerun()
