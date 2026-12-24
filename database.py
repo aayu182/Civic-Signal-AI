@@ -84,8 +84,14 @@ def init_db(db_path: str = None) -> None:
     with _connect(db_path) as conn:
         conn.execute(_DDL_COMPLAINTS)
         conn.execute(_DDL_ISSUE_GROUPS)
+        # Safe migrations — _safe_add_column checks PRAGMA table_info before ALTER TABLE,
+        # so these are idempotent and will not fail if the column already exists.
         _safe_add_column(conn, 'complaints', 'embedding', 'BLOB')
         _safe_add_column(conn, 'complaints', 'duplicate_status', "TEXT DEFAULT 'not_duplicate'")
+        _safe_add_column(conn, 'complaints', 'category', 'TEXT')
+        _safe_add_column(conn, 'complaints', 'urgency_score', 'REAL')
+        _safe_add_column(conn, 'complaints', 'urgency_explanation', 'TEXT')
+        _safe_add_column(conn, 'complaints', 'category_group_id', 'TEXT')
         conn.commit()
 
 
@@ -102,7 +108,15 @@ def add_complaint(
     similarity_score: float,
     db_path: str = None
 ) -> None:
-    """Insert a new complaint record."""
+    """Insert a new complaint record.
+
+    # Rerun guard: callers must check whether complaint_id already exists in the
+    # database before calling this function.  Streamlit reruns the script on every
+    # widget interaction; inserting without the guard causes duplicate-key errors
+    # and double-counts in statistics.  Example check:
+    #   if get_complaint_by_id(complaint_id) is None:
+    #       add_complaint(complaint_id, ...)
+    """
     sql = """
         INSERT INTO complaints
             (complaint_id, citizen_name, title, description, location,
@@ -307,7 +321,10 @@ def get_stats(db_path: str = None) -> dict:
 
 
 def save_embedding(complaint_id: str, embedding_array: np.ndarray, db_path: str = None) -> None:
-    """Serialise a float32 numpy array to bytes and store it in the complaints table."""
+    """Serialise a float32 numpy array to bytes and store it in the complaints table.
+
+    # Uses UPDATE — row must exist before calling this function.
+    """
     blob = embedding_array.astype('float32').tobytes()
     with _connect(db_path) as conn:
         conn.execute(
@@ -342,7 +359,10 @@ def get_all_embeddings(db_path: str = None) -> dict:
 
 
 def update_duplicate_status(complaint_id: str, status: str, db_path: str = None) -> None:
-    """Update the duplicate_status field of a complaint."""
+    """Update the duplicate_status field of a complaint.
+
+    # Uses UPDATE — row must exist before calling this function.
+    """
     with _connect(db_path) as conn:
         conn.execute(
             "UPDATE complaints SET duplicate_status = ? WHERE complaint_id = ?",
@@ -370,6 +390,62 @@ def get_complaints_with_embedding(db_path: str = None) -> pd.DataFrame:
             conn
         )
     return df
+
+
+# ── New functions ─────────────────────────────────────────────────────────────
+
+def update_complaint_category(complaint_id: str, category: str, db_path: str = None) -> None:
+    """Set the category for a complaint.
+
+    # Uses UPDATE — row must exist before calling this function.
+    """
+    with _connect(db_path) as conn:
+        conn.execute(
+            "UPDATE complaints SET category = ? WHERE complaint_id = ?",
+            (category, complaint_id)
+        )
+        conn.commit()
+
+
+def get_complaints_by_category(category: str, db_path: str = None) -> pd.DataFrame:
+    """Return all complaints matching the given category as a DataFrame."""
+    with _connect(db_path) as conn:
+        df = pd.read_sql_query(
+            "SELECT * FROM complaints WHERE category = ? ORDER BY created_at DESC",
+            conn,
+            params=(category,)
+        )
+    return df
+
+
+def get_category_group_stats(db_path: str = None) -> dict:
+    """Return {category: count} for all non-null categories, queried live from the DB."""
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT category, COUNT(*) AS cnt FROM complaints "
+            "WHERE category IS NOT NULL GROUP BY category ORDER BY cnt DESC"
+        ).fetchall()
+    return {row[0]: row[1] for row in rows}
+
+
+def update_urgency_details(
+    complaint_id: str,
+    urgency: str,
+    urgency_score: float,
+    urgency_explanation: str,
+    db_path: str = None
+) -> None:
+    """Update urgency, urgency_score and urgency_explanation for a complaint.
+
+    # Uses UPDATE — row must exist before calling this function.
+    """
+    with _connect(db_path) as conn:
+        conn.execute(
+            "UPDATE complaints SET urgency = ?, urgency_score = ?, urgency_explanation = ? "
+            "WHERE complaint_id = ?",
+            (urgency, urgency_score, urgency_explanation, complaint_id)
+        )
+        conn.commit()
 
 
 if __name__ == '__main__':
