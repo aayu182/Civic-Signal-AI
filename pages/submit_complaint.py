@@ -8,9 +8,10 @@ Exposes: show_page()
 Flow
 ----
 1. Display form (name, title, description, location, optional category hint).
-2. On submit: validate → clean text → classify department → detect duplicates
-   → assign/create group → score urgency → save to DB → update vectorizer.
-3. Show result with complaint ID, department, urgency, group info.
+2. On submit: validate → clean text → classify department → classify category
+   → detect duplicates → assign/create group → score urgency → save to DB
+   → update vectorizer.
+3. Show result with complaint ID, department, category, urgency, group info.
 """
 
 import sys
@@ -28,11 +29,13 @@ from database import (
     add_complaint, get_all_complaints, update_group_count,
     add_group, get_group_by_id, update_group_urgency,
     save_embedding, get_all_embeddings, update_duplicate_status,
+    update_complaint_category, update_urgency_details,
 )
 from ml.preprocessing import clean_text
 from ml.department_classifier import DepartmentClassifier, DEPARTMENTS
 from ml.duplicate_detection import DuplicateDetector, explain_duplicate
 from ml.urgency_prediction import predict_urgency
+from ml.semantic_grouping import IssueCategoryGrouper
 
 LOCATIONS = [
     'Downtown', 'Residential Area', 'City Center',
@@ -45,10 +48,11 @@ STATUS_OPTIONS = ['Pending', 'In Progress', 'Resolved']
 
 def _urgency_badge(urgency: str) -> str:
     css_class = {
-        'High': 'badge-high',
-        'Medium': 'badge-medium',
-        'Low': 'badge-low',
-    }.get(urgency, 'badge-low')
+        'CRITICAL': 'badge-critical',
+        'HIGH': 'badge-high',
+        'MEDIUM': 'badge-medium',
+        'LOW': 'badge-low',
+    }.get(urgency.upper(), 'badge-low')
     return f'<span class="{css_class}">{urgency}</span>'
 
 
@@ -126,11 +130,15 @@ def show_page():
             st.error(f"⚠️ {err}")
         return
 
+    # ── Rerun guard ────────────────────────────────────────────────────────────
+    # Generate complaint ID before the guard so we can use it as the key.
+    complaint_id = "CMP-" + uuid.uuid4().hex[:8].upper()
+
+    if st.session_state.get('last_submitted_id') == complaint_id:
+        st.stop()
+
     # ── Processing ─────────────────────────────────────────────────────────────
     with st.spinner("🤖 Analysing your complaint…"):
-
-        # Generate complaint ID
-        complaint_id = "CMP-" + uuid.uuid4().hex[:8].upper()
 
         # Clean text
         cleaned_desc = clean_text(description)
@@ -144,6 +152,12 @@ def show_page():
         else:
             department = classifier.predict(description)
             confidence = classifier.get_confidence(description)
+
+        # Category classification (issue type grouping)
+        if 'category_grouper' not in st.session_state:
+            st.session_state['category_grouper'] = IssueCategoryGrouper()
+        grouper = st.session_state['category_grouper']
+        category, category_confidence = grouper.classify_category(cleaned_desc)
 
         # Duplicate detection
         detector = st.session_state.get('_detector', DuplicateDetector())
@@ -173,8 +187,8 @@ def show_page():
             dup_status = 'not_duplicate'
             best_match = None
 
-        # Urgency prediction (must run before add_group so the correct urgency is stored)
-        urgency, urgency_score = predict_urgency(description, group_report_count)
+        # Urgency prediction — returns (urgency, confidence_score, explanation)
+        urgency, urgency_score, urgency_explanation = predict_urgency(description, group_report_count)
 
         if not is_duplicate:
             # Create new group with the correctly computed urgency
@@ -189,9 +203,9 @@ def show_page():
             # Update the existing group's urgency if the new complaint raised it
             group_info_for_urgency = get_group_by_id(group_id)
             if group_info_for_urgency:
-                urgency_rank = {'High': 2, 'Medium': 1, 'Low': 0}
-                current_urgency = group_info_for_urgency.get('urgency', 'Low')
-                if urgency_rank.get(urgency, 0) > urgency_rank.get(current_urgency, 0):
+                urgency_rank = {'CRITICAL': 3, 'HIGH': 2, 'MEDIUM': 1, 'LOW': 0}
+                current_urgency = group_info_for_urgency.get('urgency', 'LOW')
+                if urgency_rank.get(urgency.upper(), 0) > urgency_rank.get(current_urgency.upper(), 0):
                     update_group_urgency(group_id, urgency)
 
         # Persist complaint
@@ -208,6 +222,12 @@ def show_page():
             similarity_score=similarity_score,
         )
 
+        # Store category
+        update_complaint_category(complaint_id, category)
+
+        # Store urgency details (score + explanation)
+        update_urgency_details(complaint_id, urgency, urgency_score, urgency_explanation)
+
         # Save embedding to DB and warm the in-session cache
         embedding = detector.encode(cleaned_desc)
         if embedding is not None:
@@ -217,31 +237,50 @@ def show_page():
         # Store duplicate status
         update_duplicate_status(complaint_id, dup_status)
 
+    # ── Mark submission so reruns do not reprocess ─────────────────────────────
+    st.session_state['last_submitted_id'] = complaint_id
+
     # ── Success display ────────────────────────────────────────────────────────
     st.success("✅ Complaint submitted successfully!")
 
-    result_col1, result_col2 = st.columns(2)
+    with st.expander("📋 Complaint Details", expanded=True):
+        detail_col1, detail_col2 = st.columns(2)
 
-    with result_col1:
-        st.markdown("### 📋 Complaint Details")
-        st.markdown(f"**Complaint ID:** `{complaint_id}`")
-        st.markdown(f"**Name:** {citizen_name.strip()}")
-        st.markdown(f"**Title:** {title.strip()}")
-        st.markdown(f"**Location:** {location}")
+        with detail_col1:
+            st.markdown("### 📋 Submission Info")
+            st.markdown(f"**Complaint ID:** `{complaint_id}`")
+            st.markdown(f"**Name:** {citizen_name.strip()}")
+            st.markdown(f"**Title:** {title.strip()}")
+            st.markdown(f"**Location:** {location}")
+            st.markdown(f"**Group ID:** `{group_id}`")
+            # Duplicate status
+            if is_duplicate:
+                st.info(f"🔗 Grouped with existing issue — {group_report_count} report(s)")
+            else:
+                st.info("🆕 New issue group created")
 
-    with result_col2:
-        st.markdown("### 🤖 AI Analysis")
-        st.markdown(f"**Suggested Department:** {department}")
-        st.markdown(
-            f"**Urgency Level:** {_urgency_badge(urgency)} *(score: {urgency_score})*",
-            unsafe_allow_html=True
-        )
-        st.markdown(f"**Group ID:** `{group_id}`")
+        with detail_col2:
+            st.markdown("### 🤖 AI Analysis")
+            st.markdown(f"**Suggested Department:** {department}")
+            st.markdown(f"**Issue Category:** {category} *(confidence: {category_confidence:.0%})*")
 
-        if confidence:
-            top_dept = max(confidence, key=confidence.get)
-            top_conf = confidence[top_dept]
-            st.markdown(f"**Classifier Confidence:** {top_conf:.0%} → {top_dept}")
+            # Urgency with confidence badge
+            urgency_display = urgency.upper()
+            st.markdown(
+                f"**Urgency Level:** {_urgency_badge(urgency_display)} "
+                f"*(confidence: {urgency_score:.0%})*",
+                unsafe_allow_html=True
+            )
+            st.metric(label="Urgency Confidence", value=f"{urgency_score:.0%}", delta=urgency_display)
+
+            if confidence:
+                top_dept = max(confidence, key=confidence.get)
+                top_conf = confidence[top_dept]
+                st.markdown(f"**Classifier Confidence:** {top_conf:.0%} → {top_dept}")
+
+    # Urgency explanation expander
+    with st.expander("🔍 Urgency Explanation", expanded=False):
+        st.caption(urgency_explanation)
 
     # Duplicate notice
     if is_duplicate and best_match is not None:
