@@ -8,8 +8,10 @@ Exposes: show_page()
 Features
 --------
 - Full-text search across complaint_id, title, description, citizen_name.
-- Filter by department, urgency, status.
+- Filter by category, department, urgency, status.
+- Sort by Date, Urgency, or Reports count.
 - Expandable rows showing full complaint details + inline status update.
+- urgency_explanation shown as collapsible expander when available.
 """
 
 import sys
@@ -24,17 +26,25 @@ if _BASE_DIR not in sys.path:
 from database import (
     search_complaints, update_complaint_status,
     get_pending_review_complaints, update_duplicate_status, update_group_count,
+    get_category_group_stats,
 )
 from ml.department_classifier import DEPARTMENTS
 
-URGENCY_OPTIONS = ['All', 'High', 'Medium', 'Low']
+URGENCY_OPTIONS = ['All', 'Critical', 'High', 'Medium', 'Low']
 STATUS_OPTIONS  = ['All', 'Pending', 'In Progress', 'Resolved']
 
 _DEPT_OPTIONS = ['All'] + DEPARTMENTS
 
+_URGENCY_ORDER = {'Critical': 0, 'High': 1, 'Medium': 2, 'Low': 3}
+
 
 def _urgency_badge_html(urgency: str) -> str:
-    css = {'High': 'badge-high', 'Medium': 'badge-medium', 'Low': 'badge-low'}.get(urgency, 'badge-low')
+    css = {
+        'Critical': 'badge-critical',
+        'High': 'badge-high',
+        'Medium': 'badge-medium',
+        'Low': 'badge-low',
+    }.get(urgency, 'badge-low')
     return f'<span class="{css}">{urgency}</span>'
 
 
@@ -50,9 +60,13 @@ def _status_badge_html(status: str) -> str:
 def show_page():
     st.header("📋 All Complaints")
 
+    # ── Category options (live from DB) ───────────────────────────────────────
+    cat_stats = get_category_group_stats()
+    _cat_options = ['All'] + list(cat_stats.keys())
+
     # ── Search & filter bar ────────────────────────────────────────────────────
     st.markdown("### 🔍 Search & Filter")
-    search_col, dept_col, urg_col, stat_col = st.columns([3, 2, 1.5, 1.5])
+    search_col, dept_col, cat_col, urg_col, stat_col = st.columns([3, 2, 2, 1.5, 1.5])
 
     with search_col:
         query = st.text_input(
@@ -62,10 +76,22 @@ def show_page():
         )
     with dept_col:
         dept_filter = st.selectbox("Department", _DEPT_OPTIONS, label_visibility="collapsed")
+    with cat_col:
+        cat_filter = st.selectbox("Category", _cat_options, label_visibility="collapsed")
     with urg_col:
         urg_filter = st.selectbox("Urgency", URGENCY_OPTIONS, label_visibility="collapsed")
     with stat_col:
         stat_filter = st.selectbox("Status", STATUS_OPTIONS, label_visibility="collapsed")
+
+    # ── Sort options ───────────────────────────────────────────────────────────
+    sort_col, _ = st.columns([2, 6])
+    with sort_col:
+        sort_by = st.selectbox(
+            "Sort by",
+            options=["Date (newest first)", "Urgency (Critical first)", "Reports count"],
+            index=0,
+            key="sort_by_select"
+        )
 
     # Fetch filtered complaints
     df = search_complaints(
@@ -74,6 +100,24 @@ def show_page():
         urgency=urg_filter if urg_filter != 'All' else '',
         status=stat_filter if stat_filter != 'All' else '',
     )
+
+    # Apply category filter client-side (search_complaints doesn't support it)
+    if cat_filter != 'All' and 'category' in df.columns:
+        df = df[df['category'] == cat_filter]
+
+    # ── Apply sort ─────────────────────────────────────────────────────────────
+    if not df.empty:
+        if sort_by == "Urgency (Critical first)":
+            df = df.copy()
+            df['_urgency_rank'] = df['urgency'].map(
+                lambda u: _URGENCY_ORDER.get(u, 99)
+            )
+            df = df.sort_values('_urgency_rank').drop(columns=['_urgency_rank'])
+        elif sort_by == "Reports count":
+            if 'total_reports' in df.columns:
+                df = df.sort_values('total_reports', ascending=False)
+            # fall back to created_at if total_reports not present
+        # default "Date (newest first)" — search_complaints already returns DESC
 
     st.markdown(f"**{len(df)} complaint(s) found.**")
     st.markdown("---")
@@ -97,6 +141,7 @@ def show_page():
             with left:
                 st.markdown(f"**Citizen:** {row.get('citizen_name', 'N/A')}")
                 st.markdown(f"**Location:** {row.get('location', 'N/A')}")
+                st.markdown(f"**Category:** {row.get('category', 'N/A')}")
                 st.markdown(f"**Department:** {row.get('department', 'N/A')}")
                 st.markdown(
                     f"**Urgency:** {_urgency_badge_html(urgency)}",
@@ -115,6 +160,13 @@ def show_page():
                 st.markdown(
                     f"> {row.get('description', 'N/A')}",
                 )
+
+                # Urgency explanation — show only if column exists and value is non-empty
+                if 'urgency_explanation' in df.columns:
+                    explanation = row.get('urgency_explanation')
+                    if explanation and str(explanation).strip():
+                        with st.expander("💡 Why this urgency level?", expanded=False):
+                            st.markdown(str(explanation))
 
             with right:
                 st.markdown("#### ✏️ Update Status")
