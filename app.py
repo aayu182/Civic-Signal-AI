@@ -50,6 +50,20 @@ train_if_needed()
 if 'page' not in st.session_state:
     st.session_state['page'] = 'Home Dashboard'
 
+if 'category_grouper' not in st.session_state:
+    try:
+        from ml.semantic_grouping import IssueCategoryGrouper
+        st.session_state['category_grouper'] = IssueCategoryGrouper()
+    except Exception as _e:
+        st.warning(f"Semantic category grouper unavailable: {_e}")
+
+if 'duplicate_detector' not in st.session_state:
+    try:
+        from ml.duplicate_detection import DuplicateDetector
+        st.session_state['duplicate_detector'] = DuplicateDetector()
+    except Exception as _e:
+        st.warning(f"Duplicate detector unavailable: {_e}")
+
 # ── Sidebar navigation ─────────────────────────────────────────────────────────
 with st.sidebar:
     st.markdown(
@@ -138,6 +152,28 @@ if '🏠 Home Dashboard' in page:
     _metric_card(c4, "High Priority",     stats['high_priority'],        '#DC2626')
     _metric_card(c5, "Pending",           stats['pending'],              '#6B7280')
     _metric_card(c6, "Resolved",          stats['resolved'],             '#16A34A')
+
+    # ── Urgency breakdown: CRITICAL / HIGH / MEDIUM / LOW ─────────────────────
+    _all_df = get_all_complaints()
+    if not _all_df.empty and 'urgency' in _all_df.columns:
+        _urg_counts = _all_df['urgency'].str.strip().str.capitalize().value_counts()
+        _critical_n = int(_urg_counts.get('Critical', 0))
+        _high_n     = int(_urg_counts.get('High',     0))
+        _medium_n   = int(_urg_counts.get('Medium',   0))
+        _low_n      = int(_urg_counts.get('Low',      0))
+    else:
+        _critical_n = _high_n = _medium_n = _low_n = 0
+
+    st.markdown(
+        "<p style='color:#6B7280; font-size:0.85rem; margin-bottom:0.25rem;'>"
+        "⚠️ <b>Urgency Breakdown</b></p>",
+        unsafe_allow_html=True,
+    )
+    _u1, _u2, _u3, _u4 = st.columns(4)
+    _metric_card(_u1, "🔴 CRITICAL", _critical_n, '#991B1B')
+    _metric_card(_u2, "🟠 HIGH",     _high_n,     '#DC2626')
+    _metric_card(_u3, "🟡 MEDIUM",   _medium_n,   '#D97706')
+    _metric_card(_u4, "🟢 LOW",      _low_n,      '#16A34A')
 
     st.markdown("---")
 
@@ -319,14 +355,21 @@ elif 'ℹ️ About' in page:
     - **Groups related complaints** so the administration sees a count of affected citizens.
     - **Classifies the responsible department** using Multinomial Naive Bayes.
     - **Scores urgency** using a transparent rule-based system.
+    - **Semantic Issue Grouping** (`ml/semantic_grouping.py`) clusters complaints by
+      meaning using sentence embeddings and cosine similarity, so related complaints
+      written in English, Hindi or Hinglish are automatically grouped together even
+      when their wording differs.
+    - **Rule-based Urgency Classification** (`ml/urgency_prediction.py`) assigns one of
+      four levels — CRITICAL, HIGH, MEDIUM or LOW — using configurable keyword rules
+      and context signals (safety risk, affected population, sensitive locations).
     """)
 
     st.markdown("---")
 
     st.markdown("### ⚙️ Technology Stack")
     tech_data = {
-        'Component':   ['Frontend',   'Backend',  'ML / NLP',       'Classifier',          'Duplicate Detection', 'Urgency Scoring', 'Database', 'Visualisation'],
-        'Technology':  ['Streamlit',  'Python 3', 'NLTK + TF-IDF',  'Multinomial Naive Bayes', 'Cosine Similarity', 'Rule-based',  'SQLite',   'Plotly'],
+        'Component':   ['Frontend',   'Backend',  'ML / NLP',       'Classifier',          'Duplicate Detection',  'Semantic Grouping',    'Urgency Classification', 'Database', 'Visualisation'],
+        'Technology':  ['Streamlit',  'Python 3', 'NLTK + TF-IDF',  'Multinomial Naive Bayes', 'Cosine Similarity', 'IssueCategoryGrouper', 'Rule-based (4 levels)', 'SQLite',   'Plotly'],
     }
     import pandas as pd
     st.dataframe(pd.DataFrame(tech_data), hide_index=True, use_container_width=True)
@@ -345,8 +388,12 @@ elif 'ℹ️ About' in page:
        duplicate grouping.
     4. **Naive Bayes classification** — trained on 60 labelled complaints; predicts the
        responsible department from the cleaned description.
-    5. **Rule-based urgency scoring** — keyword matching assigns +3 (emergency) or +2
-       (safety) points; group size adds up to +2. Score ≥ 4 → High, ≥ 2 → Medium.
+    5. **Rule-based urgency scoring** — keyword matching assigns CRITICAL, HIGH, MEDIUM or
+       LOW based on safety signals, emergency context, affected population and
+       sensitive-location indicators. Score ≥ CRITICAL threshold → CRITICAL, and so on.
+    6. **Semantic issue grouping** (`ml/semantic_grouping.py`) — clusters complaints by
+       meaning using `IssueCategoryGrouper`; supports English, Hindi and Hinglish via
+       configurable cosine-similarity thresholds.
 
     ### ⚠️ Limitations
     - Trained on a small sample dataset (60 rows); real-world accuracy requires a larger
