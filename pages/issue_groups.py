@@ -1,12 +1,12 @@
 """
 pages/issue_groups.py
 ----------------------
-Duplicate Issue Groups page for CivicSignal AI.
+Issue Groups page for CivicSignal AI.
 
 Exposes: show_page()
 
-Shows all complaint groups, sorted by report count.
-Each group expands to show its member complaints.
+Tab 1 – Issue Category Groups: semantic grouping by complaint type.
+Tab 2 – Duplicate Incident Groups: existing group-card display.
 """
 
 import sys
@@ -21,6 +21,7 @@ if _BASE_DIR not in sys.path:
 
 from database import get_all_groups, get_all_complaints
 from ml.department_classifier import DEPARTMENTS
+from ml.semantic_grouping import IssueCategoryGrouper
 
 _DEPT_OPTIONS = ['All'] + DEPARTMENTS
 _URG_OPTIONS  = ['All', 'High', 'Medium', 'Low']
@@ -40,7 +41,85 @@ def _status_badge_html(status: str) -> str:
     return f'<span class="{css}">{status}</span>'
 
 
-def show_page():
+def _show_category_groups_tab():
+    """Render the Issue Category Groups tab."""
+    st.subheader("🗂 Issue Category Groups")
+    st.markdown(
+        "Complaints are grouped by the type of civic problem they describe, "
+        "regardless of location."
+    )
+
+    # Reuse a cached grouper if available, otherwise build one
+    if 'category_grouper' not in st.session_state:
+        with st.spinner("Loading semantic model…"):
+            st.session_state['category_grouper'] = IssueCategoryGrouper()
+    grouper = st.session_state['category_grouper']
+
+    complaints_df = get_all_complaints()
+
+    if complaints_df is None or complaints_df.empty:
+        st.info("No complaints found. Submit a complaint to populate the categories.")
+        return
+
+    category_counts = grouper.get_all_category_counts(complaints_df)
+
+    # Sort by count descending, drop zero-count categories
+    sorted_categories = sorted(
+        ((cat, cnt) for cat, cnt in category_counts.items() if cnt > 0),
+        key=lambda x: x[1],
+        reverse=True,
+    )
+
+    if not sorted_categories:
+        st.info("No complaints have been categorised yet.")
+        return
+
+    st.markdown(f"**{len(sorted_categories)} active category group(s).**")
+    st.markdown("---")
+
+    # Determine which column holds the complaint description
+    desc_col = None
+    for candidate in ('description', 'complaint_description', 'details', 'text'):
+        if candidate in complaints_df.columns:
+            desc_col = candidate
+            break
+
+    # Determine which column holds the complaint category
+    cat_col = 'category' if 'category' in complaints_df.columns else None
+
+    for cat_name, count in sorted_categories:
+        with st.container():
+            col1, col2 = st.columns([3, 1])
+            with col1:
+                st.markdown(f"### {cat_name}")
+            with col2:
+                st.metric("Reports", count)
+
+            # Pick the first complaint description in this category
+            sample_text = None
+            if desc_col is not None:
+                if cat_col is not None:
+                    subset = complaints_df[complaints_df[cat_col] == cat_name]
+                else:
+                    # Classify on-the-fly to find a sample
+                    subset = complaints_df[
+                        complaints_df[desc_col].apply(
+                            lambda t: grouper.classify_category(str(t))[0] == cat_name
+                        )
+                    ]
+                if not subset.empty:
+                    sample_text = str(subset.iloc[0][desc_col])
+
+            if sample_text:
+                st.markdown(f'*Sample complaint:* \u201c{sample_text}\u201d')
+            else:
+                st.markdown("*No complaint description available.*")
+
+            st.markdown("---")
+
+
+def _show_duplicate_groups_tab():
+    """Render the Duplicate Incident Groups tab (unchanged logic)."""
     st.header("🔗 Duplicate Issue Groups")
     st.markdown(
         "Each group represents a common civic problem reported by multiple citizens. "
@@ -131,3 +210,16 @@ def show_page():
                         f"{m.get('created_at', 'N/A')}"
                         f"{sim_str}"
                     )
+
+
+def show_page():
+    tab_category, tab_duplicate = st.tabs([
+        "🗂 Issue Category Groups",
+        "🔁 Duplicate Incident Groups",
+    ])
+
+    with tab_category:
+        _show_category_groups_tab()
+
+    with tab_duplicate:
+        _show_duplicate_groups_tab()
