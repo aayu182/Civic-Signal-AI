@@ -28,16 +28,21 @@ _BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _BASE_DIR not in sys.path:
     sys.path.insert(0, _BASE_DIR)
 
-from database import get_all_complaints, get_all_groups
+from database import get_all_complaints, get_all_groups, get_category_group_stats
 
 PLOTLY_TEMPLATE = "plotly_white"
 PRIMARY_COLOR   = "#1E3A5F"
 ACCENT_COLOR    = "#2E86AB"
 
 URGENCY_COLORS = {
-    'High':   '#DC2626',
-    'Medium': '#D97706',
-    'Low':    '#16A34A',
+    'Critical': '#7C0000',
+    'CRITICAL': '#7C0000',
+    'High':     '#DC2626',
+    'HIGH':     '#DC2626',
+    'Medium':   '#D97706',
+    'MEDIUM':   '#D97706',
+    'Low':      '#16A34A',
+    'LOW':      '#16A34A',
 }
 
 STATUS_COLORS = {
@@ -241,18 +246,81 @@ def show_page():
 
     # ── Urgency distribution ───────────────────────────────────────────────────
     st.markdown("### ⚠️ Urgency Distribution")
-    urg_counts = filtered['urgency'].value_counts().reset_index()
+
+    # Ensure all 4 urgency levels are represented even if count is 0
+    ALL_URGENCY_LEVELS = ['Critical', 'High', 'Medium', 'Low']
+    urg_raw = filtered['urgency'].value_counts()
+    # Build a complete series so absent levels show as 0
+    urg_series = urg_raw.reindex(ALL_URGENCY_LEVELS, fill_value=0)
+    urg_counts = urg_series.reset_index()
     urg_counts.columns = ['urgency', 'count']
-    if not urg_counts.empty:
-        fig6 = px.bar(
-            urg_counts,
-            x='urgency',
-            y='count',
-            color='urgency',
-            color_discrete_map=URGENCY_COLORS,
-            title='Complaints by Urgency Level',
-            labels={'urgency': 'Urgency', 'count': 'Count'},
-            template=PLOTLY_TEMPLATE,
+
+    fig6 = px.bar(
+        urg_counts,
+        x='urgency',
+        y='count',
+        color='urgency',
+        color_discrete_map=URGENCY_COLORS,
+        title='Complaints by Urgency Level (Critical / High / Medium / Low)',
+        labels={'urgency': 'Urgency', 'count': 'Count'},
+        template=PLOTLY_TEMPLATE,
+        category_orders={'urgency': ALL_URGENCY_LEVELS},
+    )
+    fig6.update_layout(showlegend=False, margin=dict(t=50))
+    st.plotly_chart(fig6, use_container_width=True)
+
+    # ── Category distribution ──────────────────────────────────────────────────
+    st.markdown("### 🗂️ Category Distribution")
+
+    ALL_CATEGORIES = [
+        'Road & Pothole',
+        'Garbage & Waste',
+        'Water Supply',
+        'Electricity',
+        'Sewage & Drainage',
+        'Public Safety',
+        'Parks & Recreation',
+        'Other',
+    ]
+
+    cat_stats = get_category_group_stats()
+    # Merge live counts with the full label list so all 8 categories appear
+    cat_counts_map = {cat: cat_stats.get(cat, 0) for cat in ALL_CATEGORIES}
+    # Also include any extra categories stored in DB that are not in the fixed list
+    for cat, cnt in cat_stats.items():
+        if cat not in cat_counts_map:
+            cat_counts_map[cat] = cnt
+
+    cat_df = pd.DataFrame(
+        list(cat_counts_map.items()),
+        columns=['category', 'count']
+    )
+
+    if cat_df['count'].sum() == 0:
+        st.info(
+            "No category data yet — categories will appear here as complaints are submitted."
         )
-        fig6.update_layout(showlegend=False, margin=dict(t=50))
-        st.plotly_chart(fig6, use_container_width=True)
+        # Still render the empty chart so the labels are visible
+        fig7 = px.bar(
+            cat_df,
+            x='category',
+            y='count',
+            title='Complaints by Category',
+            labels={'category': 'Category', 'count': 'Count'},
+            template=PLOTLY_TEMPLATE,
+            color_discrete_sequence=[ACCENT_COLOR],
+        )
+        fig7.update_layout(xaxis_tickangle=-30, margin=dict(t=50, b=100))
+        st.plotly_chart(fig7, use_container_width=True)
+    else:
+        fig7 = px.pie(
+            cat_df,
+            names='category',
+            values='count',
+            title='Complaints by Category',
+            template=PLOTLY_TEMPLATE,
+            hole=0.35,
+        )
+        fig7.update_traces(textposition='inside', textinfo='percent+label')
+        st.plotly_chart(fig7, use_container_width=True)
+
