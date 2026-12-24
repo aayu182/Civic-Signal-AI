@@ -1,90 +1,115 @@
 """
 ml/urgency_prediction.py
-------------------------
-Rule-based urgency scoring for CivicSignal AI.
-
-NOTE: This is explicitly a rule-based system, NOT an ML model.
-The scoring is transparent and deterministic.
-
-No imports from database.py or pages/.
+Rule-based urgency classification for CivicSignal AI.
+Clearly documented as rule-based scoring, NOT a trained ML model.
+4 levels: CRITICAL / HIGH / MEDIUM / LOW
 """
 
+# ── Score thresholds ──────────────────────────────────────────────────────────
+# >= 6 → CRITICAL, >= 4 → HIGH, >= 2 → MEDIUM, else LOW
+SCORE_CRITICAL = 6
+SCORE_HIGH = 4
+SCORE_MEDIUM = 2
 
-def predict_urgency(text: str, group_report_count: int = 1) -> tuple:
+# ── Keyword tables ────────────────────────────────────────────────────────────
+CRITICAL_KEYWORDS = [
+    'electric wire', 'fallen wire', 'live wire', 'electrocution',
+    'open manhole', 'sewage flood', 'gas leak', 'building collapse',
+    'fire', 'accident', 'emergency', 'immediate danger', 'bijli ka taar',
+    'khula manhole', 'aag', 'gas rissav'
+]  # +5 points each
+
+HIGH_KEYWORDS = [
+    'pothole accident', 'major leak', 'pipeline burst', 'no water supply',
+    'dangerous', 'hazard', 'broken streetlight', 'bada gaddha',
+    'paani band', 'major', 'severe', 'serious'
+]  # +3 points each
+
+SAFETY_LOCATION_KEYWORDS = [
+    'school', 'hospital', 'market', 'highway', 'main road',
+    'skool', 'aspatal', 'busy', 'children', 'bacha', 'bache'
+]  # +2 points each (sensitive location)
+
+MEDIUM_KEYWORDS = [
+    'garbage', 'waste', 'blocked drain', 'no electricity', 'pothole',
+    'leakage', 'broken', 'kachra', 'nali band', 'bijli nahi'
+]  # +2 points each
+
+# Bonus points by number of group reports
+GROUP_REPORT_BOOST = {5: 1, 10: 2, 20: 3}
+
+
+def _apply_boost(score: int, group_report_count: int) -> int:
+    boost = 0
+    for threshold in sorted(GROUP_REPORT_BOOST.keys(), reverse=True):
+        if group_report_count >= threshold:
+            boost = GROUP_REPORT_BOOST[threshold]
+            break
+    return score + boost
+
+
+def predict_urgency(text: str, group_report_count: int = 1):
     """
-    Predict complaint urgency using a rule-based keyword scoring system.
-
-    Scoring rules
-    -------------
-    - Emergency keyword match  : +3 points (capped at first match)
-    - Safety keyword match     : +2 points (capped at first match)
-    - group_report_count >= 10 : +2 points
-    - group_report_count >= 5  : +1 point  (not stacked with >= 10)
-
-    Thresholds
-    ----------
-    score >= 4  → "High"
-    score >= 2  → "Medium"
-    score <  2  → "Low"
-
-    Parameters
-    ----------
-    text : str
-        Complaint description (raw or pre-cleaned; lowercased internally).
-    group_report_count : int
-        Number of citizens already reporting the same issue group.
-
-    Returns
-    -------
-    tuple[str, int]
-        (urgency_level, score)  e.g. ("High", 5)
+    Rule-based urgency prediction.
+    Returns (urgency_level: str, confidence_score: float, explanation: str)
+      urgency_level: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'
+      confidence_score: float in [0, 1] = min(total_score / 8.0, 1.0)
+      explanation: human-readable string listing triggered keywords and their points
     """
-    if not isinstance(text, str):
-        text = str(text) if text is not None else ''
+    if not text:
+        return ('LOW', 0.0, 'No text provided.')
 
-    text_lower = text.lower()
+    lower = text.lower()
     score = 0
+    triggered = []
 
-    emergency_keywords = [
-        'fire', 'flood', 'accident', 'collapse', 'electrocution',
-        'gas leak', 'sewage overflow', 'explosion', 'drowning',
-        'structural damage', 'emergency', 'critical', 'fatal',
-        'death', 'injury', 'dead', 'burst', 'leak'
-    ]
+    for kw in CRITICAL_KEYWORDS:
+        if kw in lower:
+            score += 5
+            triggered.append(f'+5 (critical keyword: "{kw}")')
 
-    safety_keywords = [
-        'dangerous', 'hazard', 'risk', 'broken', 'blocked',
-        'unsafe', 'leaking', 'overflowing', 'damaged', 'fallen',
-        'exposed wire', 'sparking', 'electrocution', 'overflow',
-        'cracked', 'pothole', 'stagnant', 'foul smell'
-    ]
-
-    # Emergency keywords — take first hit only (+3)
-    for kw in emergency_keywords:
-        if kw in text_lower:
+    for kw in HIGH_KEYWORDS:
+        if kw in lower:
             score += 3
-            break
+            triggered.append(f'+3 (high keyword: "{kw}")')
 
-    # Safety keywords — take first hit only (+2)
-    for kw in safety_keywords:
-        if kw in text_lower:
+    for kw in SAFETY_LOCATION_KEYWORDS:
+        if kw in lower:
             score += 2
-            break
+            triggered.append(f'+2 (sensitive location: "{kw}")')
 
-    # Volume-based scoring (not stacked)
-    if group_report_count >= 10:
-        score += 2
-    elif group_report_count >= 5:
-        score += 1
+    for kw in MEDIUM_KEYWORDS:
+        if kw in lower:
+            score += 2
+            triggered.append(f'+2 (medium keyword: "{kw}")')
 
-    if score >= 4:
-        return 'High', score
-    elif score >= 2:
-        return 'Medium', score
-    return 'Low', score
+    score = _apply_boost(score, group_report_count)
+    if group_report_count >= 5:
+        triggered.append(f'+boost (group reports: {group_report_count})')
+
+    confidence = min(score / 8.0, 1.0)
+
+    if score >= SCORE_CRITICAL:
+        level = 'CRITICAL'
+    elif score >= SCORE_HIGH:
+        level = 'HIGH'
+    elif score >= SCORE_MEDIUM:
+        level = 'MEDIUM'
+    else:
+        level = 'LOW'
+
+    explanation = '; '.join(triggered) if triggered else 'No urgency indicators found.'
+    return (level, confidence, explanation)
 
 
-if __name__ == '__main__':
-    print(predict_urgency('dangerous flood emergency in residential area', 12))
-    print(predict_urgency('minor crack on the pavement', 1))
-    print(predict_urgency('water pipe leaking heavily on the street', 6))
+def batch_predict_urgency(texts: list, group_counts: list = None) -> list:
+    """
+    Returns list of {urgency, confidence, explanation} dicts.
+    """
+    if group_counts is None:
+        group_counts = [1] * len(texts)
+    results = []
+    for text, count in zip(texts, group_counts):
+        level, conf, expl = predict_urgency(text, count)
+        results.append({'urgency': level, 'confidence': conf, 'explanation': expl})
+    return results
