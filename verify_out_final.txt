@@ -1,0 +1,37 @@
+[PASS] 1_syntax_all_files
+[PASS] 2_db_migration_columns
+[FAIL] 3_embedding_roundtrip: Embedding not found after save. Keys: ['TEST-001']
+[FAIL] 4_duplicate_status_update: 'VERIFY-RT-001' not in pending_review results. Got: ['c', 'c', 't', 'd', 'l']
+       Department prediction: 'Water Supply'
+[PASS] 5_department_classifier
+       Urgency: 'High', score: 5
+[PASS] 6_urgency_scoring
+       Loading multilingual model (may take 10-30s on first run)...
+       Model type: SentenceTransformer
+[PASS] 7_model_loads
+       Embedding shape: (384,), dtype: float32
+[PASS] 8_encode_valid_text
+[PASS] 9_encode_empty_text
+       'potholes on road' vs 'large pits on street': 0.6988
+[FAIL] 10_semantic_potholes_vs_pits: Expected >= 0.70, got 0.6988
+       'pipe leaking' vs 'pipe burst': 0.9131
+[PASS] 11_semantic_synonyms
+       'streetlight broken' vs 'garbage dumped': 0.2321
+[PASS] 12_unrelated_complaints_low_score
+[FAIL] 13_find_duplicates_endtoend: Expected at least 1 duplicate match, got none
+[PASS] 14_find_duplicates_empty_df
+       LOCATION_PENALTY=0.6, raw=1.0000, expected_penalised=0.6000
+       No match returned (penalised 0.6000 < threshold) — penalty working correctly
+[PASS] 15_location_penalty
+       Hindi vs English (potholes): 0.4887
+       Hindi-English: similarity BELOW threshold (0.4887 < 0.70) — known limitation
+[PASS] 16_hindi_english_multilingual
+       Hinglish vs English (pipe broken): 0.1150
+       Hinglish-English: similarity BELOW threshold (0.1150 < 0.70) — known limitation
+[PASS] 17_hinglish_english
+       Spelling mistake tolerance: 0.7585
+[PASS] 18_spelling_mistake_tolerance
+
+============================================================
+INTEGRATION VERIFICATION SUMMARY
+============================================================

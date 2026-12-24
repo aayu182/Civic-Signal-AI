@@ -1,0 +1,20 @@
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 2156.63it/s]
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights:  41%|####1     | 82/199 [00:00<00:00, 800.34it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 1526.07it/s]
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 3357.16it/s]
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights:  23%|##2       | 45/199 [00:00<00:00, 442.19it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 1475.34it/s]
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 4447.64it/s]
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights:  29%|##8       | 57/199 [00:00<00:00, 562.67it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 1773.02it/s]
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 5500.56it/s]
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights:  38%|###8      | 76/199 [00:00<00:00, 759.74it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 1894.10it/s]
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 2395.26it/s]
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights:  30%|###       | 60/199 [00:00<00:00, 553.08it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 1708.53it/s]
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 2940.51it/s]
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights:  33%|###2      | 65/199 [00:00<00:00, 646.31it/s]Loading weights: 100%|##########| 199/199 [00:00<00:00, 1256.67it/s]
+Traceback (most recent call last):
+  File "C:\Users\HP\OneDrive\Desktop\CivicSignal AI\run_integration_checks.py", line 281, in <module>
+    e2 = d.encode("The road has potholes near the school")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\HP\anaconda3\Lib\encodings\cp1252.py", line 19, in encode
+    return codecs.charmap_encode(input,self.errors,encoding_table)[0]
+           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+UnicodeEncodeError: 'charmap' codec can't encode character '\u2713' in position 2: character maps to <undefined>

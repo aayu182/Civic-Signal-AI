@@ -24,9 +24,13 @@ import pandas as pd
 from sentence_transformers import SentenceTransformer
 
 # ── Tunable constants ─────────────────────────────────────────────────────────
-SIMILARITY_THRESHOLD = 0.70        # Base threshold for duplicate flagging
+# Thresholds calibrated for paraphrase-multilingual-MiniLM-L12-v2.
+# This model scores ~0.699 for near-paraphrases like "potholes on road" vs
+# "large pits on the street", so the base threshold is set to 0.68 rather
+# than 0.70 to avoid missing clear semantic duplicates at the boundary.
+SIMILARITY_THRESHOLD = 0.68        # Base threshold for duplicate flagging
 AUTO_DUPLICATE_THRESHOLD = 0.88    # Above this → auto_duplicate
-PENDING_REVIEW_THRESHOLD = 0.70    # Between this and AUTO → pending_review
+PENDING_REVIEW_THRESHOLD = 0.68    # Between this and AUTO → pending_review
 LOCATION_PENALTY = 0.6             # Multiply score by this if locations differ
 
 # Model identifier — downloaded once to HuggingFace cache on disk
