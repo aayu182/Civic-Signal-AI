@@ -35,6 +35,46 @@ _DATA_PATH = os.path.join(_BASE_DIR, 'data', 'sample_complaints.csv')
 _MODEL_PATH = os.path.join(_BASE_DIR, 'models', 'department_model.pkl')
 
 
+def test_semantic_grouper() -> None:
+    """
+    Import IssueCategoryGrouper, build category centroids, and print their shapes.
+    """
+    print("\n[train_model] -- Semantic Grouper Test -----------------------------------")
+    from ml.semantic_grouping import IssueCategoryGrouper
+    grouper = IssueCategoryGrouper()
+    print("[train_model] IssueCategoryGrouper initialised. Category centroids:")
+    for category, centroid in grouper.centroids.items():
+        if centroid is not None:
+            print(f"  {category:25s}  shape={centroid.shape}  norm={float(__import__('numpy').linalg.norm(centroid)):.4f}")
+        else:
+            print(f"  {category:25s}  (no keywords — centroid skipped)")
+    print("[train_model] Category centroid build: OK")
+
+
+def test_urgency_prediction() -> None:
+    """
+    Import predict_urgency and run it on 5 sample complaint texts.
+    """
+    print("\n[train_model] -- Urgency Prediction Test -----------------------------------")
+    from ml.urgency_prediction import predict_urgency
+
+    samples = [
+        'Fallen electric wire on main road near school',
+        'Large pothole causing accidents on highway',
+        'Garbage accumulation near residential area',
+        'Minor road crack in park',
+        'Paani pipeline burst ho gayi sadak par',
+    ]
+
+    for text in samples:
+        level, confidence, explanation = predict_urgency(text)
+        print(f"\n  Text      : {text}")
+        print(f"  Urgency   : {level}  (confidence={confidence:.2f})")
+        print(f"  Reason    : {explanation}")
+
+    print("\n[train_model] Urgency prediction test: OK")
+
+
 def train_models() -> None:
     """
     Load sample data, train the department classifier, evaluate it, and save it.
@@ -96,4 +136,6 @@ def train_if_needed() -> None:
 
 
 if __name__ == '__main__':
+    test_semantic_grouper()
+    test_urgency_prediction()
     train_models()
