@@ -48,7 +48,9 @@ STATUS_OPTIONS = ['Pending', 'In Progress', 'Resolved']
 
 def _urgency_badge(urgency: str) -> str:
     css_class = {
-        'CRITICAL': 'badge-critical',
+        # 'badge-critical' does not exist in style.css, so Critical reuses the
+        # red high-urgency badge style (visual identity preserved).
+        'CRITICAL': 'badge-high',
         'HIGH': 'badge-high',
         'MEDIUM': 'badge-medium',
         'LOW': 'badge-low',
@@ -134,8 +136,17 @@ def show_page():
     # Generate complaint ID before the guard so we can use it as the key.
     complaint_id = "CMP-" + uuid.uuid4().hex[:8].upper()
 
-    if st.session_state.get('last_submitted_id') == complaint_id:
-        st.stop()
+    # Rerun guard: a freshly generated UUID can never equal the previously
+    # stored one, so we fingerprint the submitted content instead. Identical
+    # resubmissions (e.g. a Streamlit rerun replaying the same form values)
+    # are skipped instead of inserting twice.
+    import hashlib
+    _fp = hashlib.md5(
+        f"{citizen_name.strip()}|{title.strip()}|{description.strip()}".encode('utf-8')
+    ).hexdigest()
+    if st.session_state.get('last_submission_fp') == _fp:
+        st.info("This exact complaint was just submitted — it has not been saved again.")
+        return
 
     # ── Processing ─────────────────────────────────────────────────────────────
     with st.spinner("🤖 Analysing your complaint…"):
@@ -228,8 +239,11 @@ def show_page():
         # Store urgency details (score + explanation)
         update_urgency_details(complaint_id, urgency, urgency_score, urgency_explanation)
 
-        # Save embedding to DB and warm the in-session cache
-        embedding = detector.encode(cleaned_desc)
+        # Save embedding to DB and warm the in-session cache.
+        # NOTE: we embed the RAW description (not the cleaned text) so that
+        # stored embeddings match what find_duplicates compares against —
+        # it encodes raw descriptions for uncached rows.
+        embedding = detector.encode(description.strip())
         if embedding is not None:
             save_embedding(complaint_id, embedding)
             detector.add_to_cache(complaint_id, embedding)
@@ -238,7 +252,7 @@ def show_page():
         update_duplicate_status(complaint_id, dup_status)
 
     # ── Mark submission so reruns do not reprocess ─────────────────────────────
-    st.session_state['last_submitted_id'] = complaint_id
+    st.session_state['last_submission_fp'] = _fp
 
     # ── Success display ────────────────────────────────────────────────────────
     st.success("✅ Complaint submitted successfully!")

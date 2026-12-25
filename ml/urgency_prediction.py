@@ -15,7 +15,7 @@ SCORE_MEDIUM = 2
 CRITICAL_KEYWORDS = [
     'electric wire', 'fallen wire', 'live wire', 'electrocution',
     'open manhole', 'sewage flood', 'gas leak', 'building collapse',
-    'fire', 'accident', 'emergency', 'immediate danger', 'bijli ka taar',
+    'fire', 'immediate danger', 'bijli ka taar',
     'khula manhole', 'aag', 'gas rissav'
 ]  # +5 points each
 
@@ -52,7 +52,8 @@ def predict_urgency(text: str, group_report_count: int = 1):
     """
     Rule-based urgency prediction.
     Returns (urgency_level: str, confidence_score: float, explanation: str)
-      urgency_level: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'
+      urgency_level: 'Critical' | 'High' | 'Medium' | 'Low'
+      (title-cased so it matches DB filters, dashboard stats and CSS badges)
       confidence_score: float in [0, 1] = min(total_score / 8.0, 1.0)
       explanation: human-readable string listing triggered keywords and their points
     """
@@ -89,14 +90,16 @@ def predict_urgency(text: str, group_report_count: int = 1):
 
     confidence = min(score / 8.0, 1.0)
 
+    # Title-cased on purpose: database stats/filters, dashboard charts and badge
+    # CSS classes all compare against 'Critical'/'High'/'Medium'/'Low'.
     if score >= SCORE_CRITICAL:
-        level = 'CRITICAL'
+        level = 'Critical'
     elif score >= SCORE_HIGH:
-        level = 'HIGH'
+        level = 'High'
     elif score >= SCORE_MEDIUM:
-        level = 'MEDIUM'
+        level = 'Medium'
     else:
-        level = 'LOW'
+        level = 'Low'
 
     explanation = '; '.join(triggered) if triggered else 'No urgency indicators found.'
     return (level, confidence, explanation)

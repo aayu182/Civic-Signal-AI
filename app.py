@@ -351,7 +351,9 @@ elif 'ℹ️ About' in page:
     Without intelligent grouping, the same pothole or broken pipe gets logged as hundreds
     of separate tickets — hiding the true urgency of a problem. CivicSignal AI:
 
-    - **Detects near-duplicate complaints** using TF-IDF cosine similarity.
+    - **Detects near-duplicate complaints** using multilingual Sentence Transformer
+      embeddings (`paraphrase-multilingual-MiniLM-L12-v2`) with cosine similarity,
+      a location penalty and a human review queue for uncertain matches.
     - **Groups related complaints** so the administration sees a count of affected citizens.
     - **Classifies the responsible department** using Multinomial Naive Bayes.
     - **Scores urgency** using a transparent rule-based system.
@@ -369,7 +371,7 @@ elif 'ℹ️ About' in page:
     st.markdown("### ⚙️ Technology Stack")
     tech_data = {
         'Component':   ['Frontend',   'Backend',  'ML / NLP',       'Classifier',          'Duplicate Detection',  'Semantic Grouping',    'Urgency Classification', 'Database', 'Visualisation'],
-        'Technology':  ['Streamlit',  'Python 3', 'NLTK + TF-IDF',  'Multinomial Naive Bayes', 'Cosine Similarity', 'IssueCategoryGrouper', 'Rule-based (4 levels)', 'SQLite',   'Plotly'],
+        'Technology':  ['Streamlit',  'Python 3', 'NLTK + Sentence Transformers',  'Multinomial Naive Bayes', 'Sentence Transformers + Cosine Similarity', 'IssueCategoryGrouper', 'Rule-based (4 levels)', 'SQLite',   'Plotly'],
     }
     import pandas as pd
     st.dataframe(pd.DataFrame(tech_data), hide_index=True, use_container_width=True)
@@ -383,11 +385,13 @@ elif 'ℹ️ About' in page:
        tokenise, remove stopwords.
     2. **TF-IDF vectorisation** — converts each complaint description into a numerical
        vector based on word importance across the corpus.
-    3. **Cosine similarity** — measures angle between two TF-IDF vectors.
-       Score > 0.75 (same location) or > 0.75 / 0.6 (different location) triggers
-       duplicate grouping.
-    4. **Naive Bayes classification** — trained on 60 labelled complaints; predicts the
-       responsible department from the cleaned description.
+    3. **Semantic duplicate detection** — each description is embedded with a
+       multilingual Sentence Transformer; cosine similarity between embeddings,
+       with a location penalty (x0.6) when complaints come from different areas.
+       Adjusted similarity >= 0.88 auto-groups as a duplicate; 0.68-0.88 is
+       queued for admin review; below 0.68 is treated as a new issue.
+    4. **Naive Bayes classification** — trained on 71 labelled sample complaints;
+       predicts the responsible department from the cleaned description.
     5. **Rule-based urgency scoring** — keyword matching assigns CRITICAL, HIGH, MEDIUM or
        LOW based on safety signals, emergency context, affected population and
        sensitive-location indicators. Score ≥ CRITICAL threshold → CRITICAL, and so on.

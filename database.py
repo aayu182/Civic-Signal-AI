@@ -25,6 +25,9 @@ import pandas as pd
 
 # ── Default database location ─────────────────────────────────────────────────
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# Keep the original database file so all pre-existing complaint records remain
+# available. (A later phase had briefly repointed this at 'complaints.db',
+# which orphaned the original data and was not covered by .gitignore.)
 DB_PATH = os.path.join(_BASE_DIR, 'civic_signal.db')
 
 
@@ -97,18 +100,22 @@ def init_db(db_path: str = None) -> None:
 
 def add_complaint(
     complaint_id: str,
-    citizen_name: str,
-    title: str,
     description: str,
     location: str,
-    department: str,
-    urgency: str,
-    status: str,
-    group_id: str,
-    similarity_score: float,
+    department: str = '',
+    urgency: str = 'LOW',
+    citizen_name: str = '',
+    title: str = '',
+    status: str = 'Pending',
+    group_id: str = None,
+    similarity_score: float = 0.0,
     db_path: str = None
 ) -> None:
     """Insert a new complaint record.
+
+    Positional signature: (complaint_id, description, location, department,
+                            urgency, citizen_name)
+    All remaining parameters have defaults and may be passed as keyword args.
 
     # Rerun guard: callers must check whether complaint_id already exists in the
     # database before calling this function.  Streamlit reruns the script on every
@@ -124,10 +131,11 @@ def add_complaint(
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """
     created_at = datetime.now().isoformat(sep=' ', timespec='seconds')
+    _group_id = group_id or ('GRP-' + uuid.uuid4().hex[:8].upper())
     with _connect(db_path) as conn:
         conn.execute(sql, (
-            complaint_id, citizen_name, title, description, location,
-            department, urgency, status, group_id,
+            complaint_id, citizen_name, title or description[:50], description, location,
+            department, urgency, status, _group_id,
             float(similarity_score), created_at
         ))
         conn.commit()

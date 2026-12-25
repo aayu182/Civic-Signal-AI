@@ -29,6 +29,7 @@ if _BASE_DIR not in sys.path:
     sys.path.insert(0, _BASE_DIR)
 
 from database import get_all_complaints, get_all_groups, get_category_group_stats
+from ml.semantic_grouping import ISSUE_CATEGORIES
 
 PLOTLY_TEMPLATE = "plotly_white"
 PRIMARY_COLOR   = "#1E3A5F"
@@ -272,16 +273,9 @@ def show_page():
     # ── Category distribution ──────────────────────────────────────────────────
     st.markdown("### 🗂️ Category Distribution")
 
-    ALL_CATEGORIES = [
-        'Road & Pothole',
-        'Garbage & Waste',
-        'Water Supply',
-        'Electricity',
-        'Sewage & Drainage',
-        'Public Safety',
-        'Parks & Recreation',
-        'Other',
-    ]
+    # Use the grouper's real category keys so stored categories always match
+    # the chart labels (an earlier hardcoded list used mismatched names).
+    ALL_CATEGORIES = list(ISSUE_CATEGORIES.keys())
 
     cat_stats = get_category_group_stats()
     # Merge live counts with the full label list so all 8 categories appear
